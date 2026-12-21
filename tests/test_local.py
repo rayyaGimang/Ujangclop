@@ -73,6 +73,14 @@ check("saving again without typing the key keeps it", (r.status_code, r.json()["
 check("changing service without a key is refused, and the old key is not carried over", put({"provider": "openai", "models": "m"}).status_code, 400)
 r = put({"provider": "ollama", "models": "llama"})
 check("a model on this machine needs no key", (r.status_code, r.json()["ready"], ai.key()), (200, True, ""))
+r = put({"provider": "custom", "models": "m", "base_url": "http://127.0.0.1:9/v1", "key": KEY})
+check("a custom OpenAI-compatible service saves a key and marks it optional",
+      (r.status_code, r.json()["ready"], r.json()["has_key"], r.json()["key_hint"]), (200, True, True, "5678"))
+cpv = next(p for p in r.json()["providers"] if p["id"] == "custom")
+check("the AI page is told to show the key field for custom", (cpv["needs_key"], cpv["key_optional"]), (False, True))
+check("the saved custom key is never sent back", KEY in r.text or KEY in c.get("/api/ai").text, False)
+r = put({"provider": "custom", "models": "m", "base_url": "http://127.0.0.1:9/v1", "key": ""})
+check("saving custom without typing the key again keeps it", (r.status_code, r.json()["has_key"], ai.key()), (200, True, KEY))
 
 
 # ---- finding models and testing, with the network replaced

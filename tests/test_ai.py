@@ -268,6 +268,23 @@ check("PEAKCUT_LOCAL_AI_SLOTS and PEAKCUT_LOCAL_AI_ANSWER_SECS are read in confi
       settings(PEAKCUT_LOCAL_AI_SLOTS="2", PEAKCUT_LOCAL_AI_ANSWER_SECS="20") == ["2", "20.0"])
 check("OLLAMA_NUM_PARALLEL sizes the slots when PeakCut's own setting is not given", settings(OLLAMA_NUM_PARALLEL="6")[:1] == ["6"])
 
+# ---- a custom OpenAI-compatible service can keep the same kind of key as the others (and needs none when local)
+ai.httpx.post = fake_post
+saved = ai.save("custom", "model-a", "https://router.example/v1", "sk-custom-key-12345678")
+check("custom saves its own API key", (saved["ready"], saved["has_key"], saved["key_hint"], ai.key()) ==
+      (True, True, "5678", "sk-custom-key-12345678"), str(saved))
+custom_pv = next(p for p in saved["providers"] if p["id"] == "custom")
+check("custom is marked as a service whose key is optional", custom_pv["needs_key"] is False and custom_pv["key_optional"] is True)
+seen.clear()
+ai.call("model-a", "hello", brain.SCHEMA)
+check("custom sends the saved key as a bearer token", seen[0][2].get("Authorization") == "Bearer sk-custom-key-12345678",
+      str(seen[0][2]))
+ai.save("custom", "model-a", "https://router.example/v1", None)
+check("saving custom again without a new key keeps the saved one", ai.key() == "sk-custom-key-12345678")
+ai.save("custom", "model-a", "https://router.example/v1", "")
+check("custom still works without a key when the service is local", ai.ready() and not ai.public()["has_key"])
+ai.httpx.post = real_post_fn
+
 print("ALL PASSED" if not fails else f"{len(fails)} failed")
 import shutil  # noqa: E402
 db.engine.dispose()

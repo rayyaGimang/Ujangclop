@@ -61,6 +61,7 @@ def main() -> int:
                 ("Hindi and Urdu captions in Roman letters", ["tests/test_roman.py"]),
                 ("turning captions off and back on", ["tests/test_captions.py"]),
                 ("ASS subtitle rendering", ["tests/test_render.py"]),
+                ("swear words masked in captions and headings", ["tests/test_censor.py"]),
                 ("connecting YouTube, Instagram and TikTok", ["tests/test_connect.py"]),
                 ("the new-version notice", ["tests/test_updates.py"]),
                 ("no limits by default", ["tests/test_limits.py"]),
@@ -70,6 +71,7 @@ def main() -> int:
                 ("waiting out AI rate limits", ["tests/test_retry.py"]),
                 ("knowing which game a stream is", ["tests/test_games.py"]),
                 ("finding the facecam in a gaming stream", ["tests/test_facecam.py"]),
+                ("each clip finds its own facecam position", ["tests/test_facecam_clips.py"]),
                 ("a small facecam in a busy game, wherever it is", ["tests/test_facecam_positions.py"]),
                 ("recording time: the buffer knows where each piece sits", ["tests/test_live_times.py"]),
                 ("fresh installs: ffmpeg, the speech model, AI errors", ["tests/test_tools.py"]),
@@ -119,7 +121,8 @@ def main() -> int:
                 ("models on this machine that think first; downloads retry a locked file", ["tests/test_local_models.py"]),
                 ("clip timestamps stay in order before ffmpeg runs", ["tests/test_clip_timestamps.py"]),
                 ("one clip out of a long HLS video (Twitch)", ["tests/test_hls_section.py"]),
-                ("a clip starts where it was cut, not on a repeated frame", ["tests/test_clip_start.py"])]
+                ("a clip starts where it was cut, not on a repeated frame", ["tests/test_clip_start.py"]),
+                ("Telegram bot messages: HTML, emoji, captions, buttons", ["tests/test_telegram_bot.py"])]
         for name, args in runs:
             print(f"\n=== {name} ===", flush=True)
             r = subprocess.run([sys.executable, *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")

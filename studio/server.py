@@ -26,7 +26,7 @@ from . import admin as admins
 from . import campaigns, discover, rising
 from . import account, load, shortcut, updates
 from . import (accounts, ai, alerts, auth, brain, config, creators, ctx, db, jobs, live, media, posting,
-               profiles, render, safe, templates, transcribe, usage)
+               profiles, render, safe, templates, telegram_bot, transcribe, usage)
 
 from . import tools as _tools  # noqa: E402
 
@@ -103,6 +103,7 @@ def _startup():
     jobs.start()
     live.start()
     posting.start()
+    telegram_bot.start()
     updates.note_version(used_before=any(config.USERS_DIR.glob("*/*")))
     updates.start(idle=_nothing_running)   # looks for a newer PeakCut every minute, in the background
     discover.warm_up()
@@ -2523,6 +2524,35 @@ def test_alert():
     if problems:
         raise HTTPException(400, "; ".join(problems))
     return {"ok": True}
+
+
+@app.get("/api/telegram")
+def get_telegram(request: Request):
+    if not _me(request).is_admin:
+        raise HTTPException(404)
+    return telegram_bot.public()
+
+
+@app.put("/api/telegram")
+def put_telegram(request: Request, body: dict = Body(...)):
+    if not _me(request).is_admin:
+        raise HTTPException(404)
+    try:
+        telegram_bot.save(body, ctx.uid())
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+    return telegram_bot.public()
+
+
+@app.post("/api/telegram/test")
+def test_telegram(request: Request):
+    if not _me(request).is_admin:
+        raise HTTPException(404)
+    _throttle("telegram:" + ctx.uid(), 10, 600)
+    try:
+        return telegram_bot.test()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 # ================================================================ admin (only accounts marked as admin in the database)

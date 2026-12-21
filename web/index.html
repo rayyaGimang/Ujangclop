@@ -3544,7 +3544,7 @@ function fromPath(path) {
   const sty = path.match(/^\/app\/styles(?:\/([\w-]{1,40}))?\/?$/);       // the list, a new style, or one being edited
   if (sty) return ["styles", sty[1] || ""];
   if (/^\/app\/(settings\/ai|usage)\/?$/.test(path)) return ["usage"];      // where the key and AI usage used to be
-  const st = path.match(/^\/app\/settings(?:\/(profile|security|apps|speech|storage|updates|app))?\/?$/);
+  const st = path.match(/^\/app\/settings(?:\/(profile|security|apps|speech|storage|updates|app|telegram))?\/?$/);
   if (st) return ["settings", st[1] || null];
   if (/^\/app\/live\/mine\/?$/.test(path)) return ["discover", "mine"];
   const cpm = path.match(/^\/app\/campaigns\/([\w-]{1,40})\/?$/);
@@ -4069,8 +4069,9 @@ const clipDots = c => {
   const ps = Object.values(by); if (!ps.length) return "";
   return `<span class="cdots">${ps.map(p => `<span class="cpb ${p.status === "posted" ? "ok" : p.status === "failed" ? "bad" : "wait"}" title="${esc(`${APPS_BAR[p.platform]?.[0] || ""} · ${p.status}`)}">${schPlat(p.platform)}</span>`).join("")}</span>`; };
 function clipHtml(j, c) {
-  const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`;
-  const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy"><span class="veil"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z" fill="currentColor"/></svg></span></span>`
+  const m = `/media/${j.id}/`, a = `data-j="${j.id}" data-c="${esc(c.id)}"`, tg = c.telegram || {};
+  const removed = !!c.local_deleted, tgSent = removed && tg.sent === true, tgExpired = removed && !tgSent, tgFail = !removed && c.status === "done" && tg.sent === false;
+  const body = c.status === "done" ? `<img src="${m}${esc(c.cover)}?v=${c.version}" alt="" loading="lazy">${removed ? `<span class="veil"><span style="font-size:11px;font-weight:700;letter-spacing:.04em;text-align:center">${tgSent ? "SENT TO<br>TELEGRAM" : "REMOVED<br>AFTER 24 H"}</span></span>` : `<span class="veil"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.2-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6Z" fill="currentColor"/></svg></span></span>`}`
     : c.status === "error" ? `<span class="making" style="animation:none;color:var(--bad);background:var(--bad-soft)">Could not make this clip. Open it to try again.</span>`
     : `<span class="making">${c.status === "rendering" ? "Making this clip…" : "Waiting its turn…"}</span>`;
   const key = `c:${j.id}:${c.id}`, busyClip = c.status === "queued" || c.status === "rendering";
@@ -4079,14 +4080,15 @@ function clipHtml(j, c) {
       <span class="badge l ${scoreCls(c.score)}" title="${c.score ? "AI score" : "Made by hand"}">${c.score ? `Score ${c.score}` : "By hand"}</span><span class="badge r">${fmt(c.end - c.start)}</span>${clipDots(c)}</button>
     <div class="clip-body">
       <div class="ttl2" title="${esc(c.title || c.hook || "")}">${esc(c.title || c.hook || "Untitled clip")}</div>
-      ${c.status === "done" ? clipWhere(c) : ""}
+      ${c.status === "done" ? (removed ? `<div class="cw none">${ic("send")}<span>${tgSent ? "Sent to Telegram" : "Removed after 24 hours"}</span></div>` : clipWhere(c)) : ""}
+      ${tgFail ? `<div style="color:var(--bad);font-size:12px;font-weight:600;margin-top:4px" title="${esc(tg.error || "")}">Telegram failed - kept here for 24 hours</div>` : ""}
       <div class="clip-foot">
         ${busyClip ? "" : `<label class="selck" title="Select this clip"><input type="checkbox" data-sel="${key}" ${sel().has(key) ? "checked" : ""} aria-label="Select this clip"></label>`}
-        ${c.status === "done" ? `<a class="btn sm icon ghost" href="${m}${esc(c.file)}?download=1" title="Download" aria-label="Download">${ic("down")}</a>` : ""}
+        ${c.status === "done" && !removed ? `<a class="btn sm icon ghost" href="${m}${esc(c.file)}?download=1" title="Download" aria-label="Download">${ic("down")}</a>` : ""}
         <button class="btn sm icon ghost" data-act="copy" ${a} title="Copy post text" aria-label="Copy post text">${ic("copy")}</button>
         ${busyClip ? "" : `<button class="btn sm icon ghost" data-act="delclip" ${a} title="Delete this clip" aria-label="Delete this clip">${ic("trash")}</button>`}
         <span class="grow"></span>
-        ${c.status === "done" ? `<button class="btn sm${Object.values(c.posts || {}).some(p => p.status !== "cancelled") ? "" : " primary"}" data-act="openclip" ${a}>${ic("send")}Post</button>` : ""}
+        ${c.status === "done" && !removed ? `<button class="btn sm${Object.values(c.posts || {}).some(p => p.status !== "cancelled") ? "" : " primary"}" data-act="openclip" ${a}>${ic("send")}Post</button>` : ""}
       </div>
     </div></article>`;
 }
@@ -5169,8 +5171,9 @@ document.addEventListener("keydown", e => {
 function aiFormDraw() {
   const k = S.ai, f = S.aiF, pv = aiPv(), box = $("#aikey"); if (!box) return;
   const saved = aiSaved() && k.has_key;                       // shown like a PIN: dots, and the last characters
-  const keyPh = saved ? "\u2022".repeat(16) + (k.key_hint || "") : "Paste your key";
+  const keyPh = saved ? "\u2022".repeat(16) + (k.key_hint || "") : pv.key_optional ? "Paste your key (optional)" : "Paste your key";
   const address = pv.id === "custom" || pv.id === "ollama" || pv.id === "lmstudio";
+  const showKey = pv.needs_key || pv.key_optional;
   box.innerHTML = `<div class="card ai-key">
     <div class="card-head"><div><h2>AI key</h2><p class="sub">Use your own key. <button type="button" class="ai-link" data-act="aifree">Get a key</button></p></div>
       ${k.ready ? `<span class="pill ok">${ic("check")}Ready</span>` : `<span class="pill warn">Not set up</span>`}</div>
@@ -5178,7 +5181,7 @@ function aiFormDraw() {
     <div class="ai-row">
       <div class="f"><span>Service</span><input type="hidden" id="ai_provider" value="${esc(f.provider)}">${aiDrop("provider", pv.label, k.providers.map(x => [x.id, x.label]), f.provider)}</div>
       ${address ? `<label class="f">Address<input id="ai_base" value="${esc(aiSaved() ? k.base_url || "" : "")}" placeholder="${esc(pv.address || "http://127.0.0.1:1234/v1")}" spellcheck="false"></label>` : `<input id="ai_base" type="hidden" value="">`}
-      ${pv.needs_key ? `<div class="f"><span>Key</span><span class="ai-keybox"><input id="ai_key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" class="${saved ? "ai-saved" : ""}" placeholder="${esc(keyPh)}" title="${saved ? "A key is saved. Paste a new one to replace it." : ""}">${saved ? `<button type="button" class="ai-remove" data-act="airemove">Remove</button>` : ""}</span></div>` : `<input id="ai_key" type="hidden" value="">`}
+      ${showKey ? `<div class="f"><span>Key</span><span class="ai-keybox"><input id="ai_key" type="password" autocomplete="off" spellcheck="false" aria-label="Key" class="${saved ? "ai-saved" : ""}" placeholder="${esc(keyPh)}" title="${saved ? "A key is saved. Paste a new one to replace it." : pv.key_optional ? "Optional for an OpenAI-compatible service" : ""}">${saved ? `<button type="button" class="ai-remove" data-act="airemove">Remove</button>` : ""}</span></div>` : `<input id="ai_key" type="hidden" value="">`}
       <div class="f" id="ai_pick"></div>
       <button class="btn primary" data-act="aisave">Save</button>
     </div>
@@ -5724,7 +5727,7 @@ function camCard(c) {
   const box = b ? `<div class="camf-box" style="left:${pct(b.x)}%;top:${pct(b.y)}%;width:${pct(b.w)}%;height:${pct(b.h)}%"><b>Cam</b>${RS}</div>` : "";
   return `<input type="hidden" data-k="cam" data-json="1" value="${esc(JSON.stringify(b || null))}">
     <div class="camf"><div class="camf-pic"><img src="/api/creators/${encodeURIComponent(c.id)}/cam-frame.jpg?v=${S.camV || 0}" alt="" onerror="this.closest('.camf').classList.add('none')"><span class="camf-empty">${ic("video")}Clip a video or a live stream of ${esc(c.name)} first</span>${box}</div>
-      <div class="camf-side"><p class="tpe-note">${b ? `${c.cam_auto ? "Found by PeakCut. " : ""}Drag the box onto their camera, pull its corner to fit it.` : c.cam_none ? "No separate camera was found in their stream." : "Found by itself on the first clip made with a style that has a streamer cam."}</p>
+      <div class="camf-side"><p class="tpe-note">${b ? `${c.cam_auto ? "Found by PeakCut. " : ""}Drag the box onto their camera, pull its corner to fit it.` : c.cam_none ? "No separate camera was found in their stream." : "Each clip with a style that has a streamer cam looks for it in that clip's own footage. Drag a box here to set it for every clip."}</p>
         <div class="tpe-cam"><button type="button" class="btn sm" data-act="camfind">${ic("search")}${b ? "Find it again" : "Find it now"}</button>
         ${b ? `<button type="button" class="btn sm ghost" data-act="camnone">No cam</button>` : `<button type="button" class="btn sm ghost" data-act="camset">Set it by hand</button>`}</div></div></div>`;
 }
@@ -5913,6 +5916,7 @@ const setTabs = () => [
   ["apps", "Connected apps", "plug", "Where your clips get posted"],
   ...(S.status.user?.is_admin ? [["speech", "Speech models", "chat", "The languages PeakCut can hear"],
                                  ["storage", "Storage", "folder", "Where videos and clips are kept"],
+                                 ["telegram", "Telegram", "send", "Send finished clips to your phone"],
                                  ["updates", "Updates", "up", "Get new versions"]] : []),
   ...(S.status.user?.is_admin && S.status.accounts === false ? [["app", "App", "plug", "Open PeakCut from an icon"]] : [])];
 async function drawSettings() {
@@ -5988,6 +5992,26 @@ async function drawSettings() {
                 <div class="row"><button class="btn primary" data-act="storsave">Use this folder</button><button class="btn ghost" data-act="storchange">Cancel</button></div></div>`
             : `<div class="row" style="margin-top:16px"><button class="btn" data-act="storchange">Change folder</button></div>`}</section>`;
     }
+    if (tab === "telegram") {
+      const t = await api("/api/telegram");
+      const sel = (v, cur) => v === cur ? " selected" : "";
+      body.innerHTML = `<section class="set-sec"><h2>Telegram bot</h2>
+        <p class="help">Create a bot with <b>@BotFather</b> in Telegram and paste its token here. Then send <b>/start</b> to your bot: it answers with your chat ID, which you paste below. Once saved and switched on, PeakCut sends every finished clip to that chat. Clips that arrive are removed from the server to save space; clips that fail stay for 24 hours.</p>
+        <div class="fields">
+          <label class="f span">Bot token<input id="tg_token" type="password" autocomplete="off" spellcheck="false" placeholder="${t.token_set ? "Saved. Paste a new token to replace it" : "123456:ABC..."}"></label>
+          <label class="f">Chat ID<input id="tg_chat" value="${esc(t.chat_id || "")}" placeholder="Send /start to the bot to see it" autocomplete="off" spellcheck="false"></label>
+          <label class="f">Send clips as<select id="tg_mode"><option value="video"${sel("video", t.mode)}>Video — plays in the chat (Telegram may compress it)</option><option value="document"${sel("document", t.mode)}>Document — original file, no preview</option></select></label>
+          <label class="f">Default clips<small class="sub" style="font-weight:400">Used when /clip has no number</small><input id="tg_clips" type="number" min="1" max="20" value="${t.max_clips}"></label>
+          <label class="f">Shortest clip (seconds)<input id="tg_min" type="number" min="5" max="120" value="${t.min_len}"></label>
+          <label class="f">Longest clip (seconds)<input id="tg_max" type="number" min="10" max="180" value="${t.max_len}"></label>
+          <label class="f">Transcription<select id="tg_transcript"><option value="fast"${sel("fast", t.transcript)}>Fast — stop once the clips are found</option><option value="full"${sel("full", t.transcript)}>Full — keep the transcript for more clips later</option></select></label>
+          <label class="sw span"><input type="checkbox" id="tg_enabled" ${t.enabled ? "checked" : ""}><span>Bot active<small>${t.running ? "Running" + (t.username ? " as @" + esc(t.username) : "") : "Not running"}</small></span></label>
+        </div>
+        ${t.last_error ? `<p class="warnline">${ic("warn")}${esc(t.last_error)}</p>` : ""}
+        <p class="help" style="margin-top:12px">In the chat: <code>/clip &lt;link&gt; [jumlah]</code>, <code>/status</code>, <code>/settings</code>, <code>/jumlah</code>, <code>/min</code>, <code>/max</code>, <code>/setrender cepat|penuh</code>.</p>
+        <div class="row" style="margin-top:14px"><button class="btn primary" data-act="tgsave">Save</button><button class="btn" data-act="tgtest">Test connection</button></div>
+      </section>`;
+    }
     if (tab === "apps") {
       const conn = S.accounts || [];
       const app = (key, name, logo, bg, desc, action, list) => `<div class="appcard"><span class="applogo" style="background:${bg}">${logo}</span>
@@ -6051,8 +6075,10 @@ function openClip(jid, cid) { D.jid = jid; D.cid = cid; D.sig = ""; drawClipDlg(
 function drawClipDlg(full) {
   const j = jobOf(D.jid), c = j?.clips.find(x => x.id === D.cid), dlg = $("#clipdlg");
   if (!c) { if (dlg.open) dlg.close(); return; }
-  const m = `/media/${j.id}/`, sig = c.status + c.version;
-  const stage = c.status === "done" ? `<div class="vp"><video src="${m}${esc(c.file)}?v=${c.version}" poster="${m}${esc(c.cover)}?v=${c.version}" autoplay playsinline></video>
+  const m = `/media/${j.id}/`, tg = c.telegram || {}, removed = !!c.local_deleted, tgSent = removed && tg.sent === true, tgFail = !removed && c.status === "done" && tg.sent === false;
+  const sig = c.status + c.version + (removed ? "+tg" : "") + (tgFail ? "+tgf" : "");
+  const stage = c.status === "done" && removed ? `<div class="vp" style="display:grid;place-items:center;text-align:center;padding:24px;background:#0b0b0d center/cover url(${m}${esc(c.cover)}?v=${c.version})"><div style="background:rgba(0,0,0,.68);color:#fff;padding:14px 18px;border-radius:12px"><b>${tgSent ? "Sent to Telegram" : "Removed after 24 hours"}</b><br><span class="sub" style="color:#e8e8ea">${tgSent ? "The local file was removed to save space." : "Telegram could not send this clip, so the local file was removed."}</span></div></div>`
+    : c.status === "done" ? `<div class="vp"><video src="${m}${esc(c.file)}?v=${c.version}" poster="${m}${esc(c.cover)}?v=${c.version}" autoplay playsinline></video>
       <button type="button" class="vp-big" aria-label="Play">${VP.play}</button>
       <div class="vp-bar"><button type="button" class="vp-b vp-pp" aria-label="Play or pause">${VP.pause}</button>
         <input type="range" class="vp-seek" min="0" max="1000" value="0" step="1" aria-label="Seek"><span class="vp-t">0:00</span>
@@ -6086,19 +6112,20 @@ function drawClipDlg(full) {
           ${c.soft ? `<p class="hq-note">${ic("warn")}This video is low quality, so the zoomed-in part may look soft.</p>` : ""}</div>` : ""}
         <div class="ce3-line"></div>
         <div id="dposts"></div>
-        ${c.status !== "done" ? `<p class="ce2-note">${c.status === "error" ? "This clip couldn't be made, so it can't be posted." : "It can be posted once it's made."}</p>` : postSoon() ? soonBox() : accs.length ? (accs.every(gone) ? `<p class="ce2-note">It's going to every account you have.</p>` : `
+        ${tgFail ? `<p class="ce2-note" style="color:var(--bad)">Telegram could not send this clip: ${esc(tg.error || "unknown error")}. The local file stays here for 24 hours.</p>` : ""}
+        ${removed ? `<p class="ce2-note">${tgSent ? "Sent to Telegram — the local file was removed to save space, so this clip can't be posted from here." : "Telegram could not send this clip. The local file was removed after 24 hours."}</p>` : c.status !== "done" ? `<p class="ce2-note">${c.status === "error" ? "This clip couldn't be made, so it can't be posted." : "It can be posted once it's made."}</p>` : postSoon() ? soonBox() : accs.length ? (accs.every(gone) ? `<p class="ce2-note">It's going to every account you have.</p>` : `
           <div class="ce2-accs">${accs.filter(a => !gone(a)).map(a => `<label class="sch-acc"><input type="checkbox" data-pacc value="${esc(a.id)}"${accs.filter(x => !gone(x)).length === 1 ? " checked" : ""}>${schPlat(a.platform)}<span>${esc(a.name)}</span></label>`).join("")}</div>
           <div class="seg ce2-when"><button type="button" data-act="cdwhen" data-k="now" aria-pressed="true">Now</button><button type="button" data-act="cdwhen" data-k="later" aria-pressed="false">Later</button></div>
           <div id="cdlater" hidden><div id="cdcal"></div><div id="schtp"></div></div>
           <button class="btn primary ce-go" data-act="cdgo">${ic("send")}Post now</button>`)
         : `<div class="ce-empty">${ic("plug")}<span>Connect an account to post.</span><button class="btn sm" data-act="go" data-v="settings" data-t="apps">Connect</button></div>`}
-        <div class="ce-foot">${c.status === "done" ? `<a class="btn sm ghost" href="${m}${esc(c.file)}?download=1">${ic("down")}Download</a>` : ""}<span class="grow"></span>
+        <div class="ce-foot">${c.status === "done" && !removed ? `<a class="btn sm ghost" href="${m}${esc(c.file)}?download=1">${ic("down")}Download</a>` : ""}<span class="grow"></span>
           <button class="btn sm ghost" data-act="delclip" data-j="${j.id}" data-c="${esc(c.id)}">${ic("trash")}Delete</button></div>
       </div></div>`;
     cdCal(); schTp(); cdLabel(); vpWire();
   } else if (D.sig !== sig) { $("#stage").innerHTML = stage; vpWire(); }
   D.sig = sig;
-  put($("#dposts"), c.status === "done" ? clipWhere(c, true) : "");
+  put($("#dposts"), c.status === "done" && !removed ? clipWhere(c, true) : "");
 }
 // The clip as it will look with the changes, drawn over its own cover frame: the video band where the layout puts it,
 // the big text, the captions in their style, and the campaign's logo. Same geometry the server draws with.
@@ -6162,7 +6189,7 @@ const VP = {play: '<svg viewBox="0 0 24 24"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.8
   mute: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5a1 1 0 0 0 1 1h3l4.4 3.6a.8.8 0 0 0 1.3-.6V5.5a.8.8 0 0 0-1.3-.6L8 8.5H5a1 1 0 0 0-1 1Z" fill="currentColor"/><path d="m17 9.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   fs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M20 9V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4M20 15v4a1 1 0 0 1-1 1h-4"/></svg>'};
 function vpWire() {
-  const box = $("#clipdlg .vp"); if (!box || box.dataset.w) return; box.dataset.w = "1";
+  const box = $("#clipdlg .vp"); if (!box || box.dataset.w || !$("video", box)) return; box.dataset.w = "1";
   const v = $("video", box), pp = $(".vp-pp", box), big = $(".vp-big", box), seek = $(".vp-seek", box), t = $(".vp-t", box), mu = $(".vp-mute", box);
   const toggle = () => v.paused ? v.play() : v.pause();
   const paint = () => { box.classList.toggle("paused", v.paused); pp.innerHTML = v.paused ? VP.play : VP.pause; mu.innerHTML = v.muted ? VP.mute : VP.vol; };
@@ -6775,6 +6802,15 @@ document.addEventListener("click", async e => {
     if (a === "pause") { await send("/api/settings", {paused:!S.overview.paused}, "PUT"); return loadOverview(); }
     if (a === "pcancel" || a === "pretry") { await api(`/api/posts/${d.id}/${a === "pcancel" ? "cancel" : "retry"}`, {method:"POST"}); return S.view === "schedule" ? loadSchedule() : loadOverview(); }
     if (a === "ssave") { await saveSettings(); toast("Saved", "ok"); return drawSettings(); }
+    if (a === "tgsave" || a === "tgtest") {
+      await send("/api/telegram", {token: $("#tg_token").value, chat_id: $("#tg_chat").value, mode: $("#tg_mode").value,
+        max_clips: +$("#tg_clips").value, min_len: +$("#tg_min").value, max_len: +$("#tg_max").value,
+        transcript: $("#tg_transcript").value, enabled: $("#tg_enabled").checked}, "PUT");
+      if (a === "tgsave") { toast("Saved", "ok"); return drawSettings(); }
+      const r = await api("/api/telegram/test", {method: "POST"});
+      toast("Connected" + (r.username ? " as @" + r.username : "") + ". Test message sent.", "ok");
+      return drawSettings();
+    }
     if (a === "plansave") {
       const p = {}; $$("#sform [data-plan]").forEach(i => { (p[i.dataset.plan] ??= {})[i.dataset.f] = Number(i.value); });
       await send("/api/settings", {plans:p}, "PUT"); S.status = await api("/api/status"); toast("Plans saved", "ok"); return drawSettings();

@@ -52,6 +52,7 @@ PROVIDERS = {
 }
 ALIASES = {"google": "gemini", "grok": "xai", "claude": "anthropic", "local": "ollama"}
 NO_KEY = {"ollama", "lmstudio", "custom"}       # a model running on your own machine needs no key
+OPTIONAL_KEY = {"custom"}                      # an OpenAI-compatible service may use a key, but need not
 
 # How much a model may say about one picture. The answer itself is one short line ("CAM x=..% y=..%"), so
 # the room here is for a model that thinks before it answers: a thinking model can spend a few hundred
@@ -127,8 +128,8 @@ def public() -> dict:
     return {"provider": c["provider"], "models": c["models"], "base_url": c["base_url"], "has_key": bool(c["key"]),
             "key_hint": c["key"][-4:] if len(c["key"]) >= 12 else "", "ready": ready(), "label": label(),
             "saved_here": bool(_from_dashboard().get("provider")),
-            "providers": [{"id": k, "label": v[0], "address": v[1], "needs_key": k not in NO_KEY, "key_url": v[3], "example": v[4]}
-                          for k, v in PROVIDERS.items()]}
+            "providers": [{"id": k, "label": v[0], "address": v[1], "needs_key": k not in NO_KEY, "key_optional": k in OPTIONAL_KEY,
+                           "key_url": v[3], "example": v[4]} for k, v in PROVIDERS.items()]}
 
 
 def save(provider_id: str, model_ids, address: str = "", new_key=None) -> dict:
